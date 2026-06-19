@@ -1,0 +1,6 @@
+# Nothing dev-specific or transient ships here.
+*.log
+.DS_Store
+**/.venv/
+**/__pycache__/
+/tmp/
