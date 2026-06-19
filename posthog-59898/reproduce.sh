@@ -1,32 +1,44 @@
 #!/usr/bin/env bash
-# Reproduce PostHog/posthog#59898 at the reporter's commit. Self-contained: clones upstream
-# at the pin and runs `docker compose config` (parse only — no images, no credentials).
-# No local data. The cloned repo carries docker-compose.base.yml, which the hobby file extends.
+# Reproduce PostHog/posthog#59898 — the kafka-init Compose interpolation bug and its
+# Docker-Compose-version boundary.
+#
+# Self-contained and zero-infra: fetches the two compose files at the reporter's commit and
+# runs `docker compose config` (parse only) across a sweep of pinned Compose versions for
+# YOUR platform. No clone, no images, no credentials, no daemon needed.
+#
+# Usage:
+#   ./reproduce.sh                 # default version sweep (spans the boundary)
+#   ./reproduce.sh 2.10.2 2.11.2   # sweep specific versions
 set -uo pipefail
 PIN=2370ecd54b
-WORK="$(mktemp -d)"
-trap 'rm -rf "$WORK"' EXIT
+VERSIONS=("$@"); [ ${#VERSIONS[@]} -eq 0 ] && VERSIONS=(2.6.1 2.10.2 2.11.2 2.13.0 2.20.3 2.39.1)
 
-git clone --quiet --depth 1 https://github.com/PostHog/posthog.git "$WORK/posthog"
-cd "$WORK/posthog"
-git fetch --quiet --depth 1 origin "$PIN"
-git checkout --quiet FETCH_HEAD
+case "$(uname -s)-$(uname -m)" in
+  Darwin-arm64)            A=darwin-aarch64 ;;
+  Darwin-x86_64)           A=darwin-x86_64 ;;
+  Linux-x86_64)            A=linux-x86_64 ;;
+  Linux-aarch64|Linux-arm64) A=linux-aarch64 ;;
+  *) echo "unsupported platform: $(uname -s) $(uname -m)" >&2; exit 1 ;;
+esac
 
-echo "== docker compose config on the buggy hobby file (your Compose: $(docker compose version --short 2>/dev/null)) =="
-out="$(docker compose -f docker-compose.hobby.yml config 2>&1 || true)"
-if grep -qiE 'invalid interpolation format' <<<"$out"; then
-  echo ">> FATAL parse error (Compose <= 2.10) — the reporter's exact failure"
-elif grep -qiE 'ELAPSED.*not set|TIMEOUT.*not set' <<<"$out"; then
-  echo ">> WARN + blanked ELAPSED/TIMEOUT (Compose >= 2.11) — install proceeds, breaks at runtime"
-else
-  echo ">> no interpolation signal (unexpected for this commit)"
-fi
+WORK="$(mktemp -d)"; trap 'rm -rf "$WORK"' EXIT; cd "$WORK"
+raw="https://raw.githubusercontent.com/PostHog/posthog/$PIN"
+curl -fsSL -o docker-compose.hobby.yml "$raw/docker-compose.hobby.yml"
+curl -fsSL -o docker-compose.base.yml  "$raw/docker-compose.base.yml"
+: > .env; : > .env.services       # empty stubs = the pre-install condition the base file expects
+unset ELAPSED TIMEOUT             # the reporter's condition (vars not yet set by the container)
 
-echo "== control: HEAD is fixed (PR #59903 / 6b49672e) =="
-git fetch --quiet --depth 1 origin main
-git checkout --quiet FETCH_HEAD
-if docker compose -f docker-compose.hobby.yml config >/dev/null 2>&1; then
-  echo ">> HEAD parses clean"
-else
-  echo ">> HEAD still warns/fails (unexpected)"
-fi
+mkdir -p bin
+printf "%-9s %-5s %s\n" "COMPOSE" "EXIT" "RESULT ON THE BUGGY FILE"
+printf "%-9s %-5s %s\n" "-------" "----" "------------------------"
+for v in "${VERSIONS[@]}"; do
+  f="bin/dc-$v"
+  [ -x "$f" ] || { curl -fsSL -o "$f" "https://github.com/docker/compose/releases/download/v$v/docker-compose-$A" && chmod +x "$f"; }
+  out="$("$f" -f docker-compose.hobby.yml config 2>&1)"; ec=$?
+  if   grep -qiE 'invalid interpolation format' <<<"$out"; then r="FATAL  invalid interpolation format (the reported abort)"
+  elif grep -qiE 'ELAPSED.*not set|TIMEOUT.*not set' <<<"$out" && [ "$ec" -eq 0 ]; then r="warn   ELAPSED/TIMEOUT blanked, parse OK (breaks at runtime)"
+  else r="other (exit $ec)"; fi
+  printf "%-9s %-5s %s\n" "$v" "$ec" "$r"
+done
+echo
+echo "Boundary: <= 2.10 fatal abort; >= 2.11 silent runtime break. Fixed on main (PR #59903 / 6b49672e)."

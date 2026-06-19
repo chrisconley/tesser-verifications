@@ -19,4 +19,9 @@ what ran it.
 | [pytorch/pytorch#116569](https://github.com/pytorch/pytorch/issues/116569) | reconciled since filing | [`pytorch-116569/`](pytorch-116569/) |
 
 Each folder: a one-screen summary, the exact commands, the result, and source citations.
-Verified 2026-06-18; the scripts regenerate the results on demand.
+
+**Environment:** all four are arch-independent — they reproduce on arm64 macOS and amd64
+Linux alike, and none requires specific hardware. posthog's Compose-version boundary was
+first pinned on amd64 Linux and gives the identical result on arm64; gaia/skyvern are pure
+Python; pytorch is source + website. Verified 2026-06-18, re-validated on arm64 macOS
+2026-06-19. The scripts regenerate the results on demand.

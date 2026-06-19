@@ -4,18 +4,18 @@
 - **Verdict:** reconciled since filing. The code never branched Python by OS; the website
   now lists the same range for all three operating systems.
 
+## Reproduce
+
+```
+./reproduce.sh           # checks setup.py @ HEAD
+./reproduce.sh v2.1.0    # checks the issue-era release
+```
+
 ## In code — no per-OS difference, ever
 
-`setup.py` declares a single OS-agnostic floor via `python_min_version`. The only
-Windows-specific carve-out is that 32-bit runtimes aren't supported. Check it at any ref:
-
-```
-./reproduce.sh
-# or:
-git clone --depth 1 https://github.com/pytorch/pytorch.git && cd pytorch
-grep -n "python_min_version" setup.py
-#   current HEAD: python_min_version = (3, 10, 0)   — one floor, no OS branching
-```
+`setup.py` declares a single OS-agnostic floor via `python_min_version`. Verified at HEAD:
+`python_min_version = (3, 10, 0)` (`setup.py:263`) — one floor, no OS branching. The only
+Windows-specific carve-out elsewhere is that 32-bit runtimes aren't supported.
 
 @malfet confirmed in-thread: "Python-3.11 is supported for all 3 OSes right now."
 

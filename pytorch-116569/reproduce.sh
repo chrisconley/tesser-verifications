@@ -1,16 +1,14 @@
 #!/usr/bin/env bash
-# Check pytorch/pytorch#116569: the Python floor is a single OS-agnostic value in setup.py,
-# not a per-OS difference. Self-contained: shallow-clones upstream and greps. No local data.
-# (The website half — pytorch.org/get-started/locally listing one range for all OSes — is a
-#  manual check; open the page.)
+# Verify pytorch/pytorch#116569: the Python floor is a single OS-agnostic value in setup.py,
+# not a per-OS difference. Self-contained: fetches setup.py at a ref (no giant clone) and greps.
+# The website half (one Python range for all OSes) is a manual check — open the page.
+#
+#   ./reproduce.sh           # check HEAD (main)
+#   ./reproduce.sh v2.1.0    # check the issue-era tag
 set -uo pipefail
-WORK="$(mktemp -d)"
-trap 'rm -rf "$WORK"' EXIT
-
-git clone --quiet --depth 1 https://github.com/pytorch/pytorch.git "$WORK/pytorch"
-cd "$WORK/pytorch"
-echo "== single OS-agnostic Python floor in setup.py (no per-OS branching) =="
-grep -n "python_min_version" setup.py
+REF="${1:-main}"
+echo "== python_min_version in setup.py @ $REF (one floor, no OS branching) =="
+curl -fsSL "https://raw.githubusercontent.com/pytorch/pytorch/$REF/setup.py" | grep -nE "python_min_version" | head
 echo
-echo "Website check (manual): https://pytorch.org/get-started/locally/ — Python 3.10-3.14"
-echo "lists identically for Linux / Windows / macOS."
+echo "Website (manual check): https://pytorch.org/get-started/locally/"
+echo "  lists Python 3.10-3.14 identically for Linux / Windows / macOS — the reported mismatch is gone."
