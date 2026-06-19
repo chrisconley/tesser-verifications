@@ -14,7 +14,10 @@
 ```
 
 It fetches the two compose files at commit `2370ecd54b`, downloads pinned `docker compose`
-binaries for your OS/arch, and runs `config` against each.
+binaries for your OS/arch — each **verified against the release's published `.sha256` sidecar**,
+so a truncated or corrupt download can never silently produce a wrong row — and runs `config`
+against each. Every coordinate is pinned (commit SHA + exact binary bytes), so the sweep
+reproduces deterministically.
 
 ## Result (this sweep, macOS arm64)
 
